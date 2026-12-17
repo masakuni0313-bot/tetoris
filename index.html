@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>大日本帝国 軍艦行進曲テトリス</title>
+<style>
+  :root {
+    --gold: #d4af37;
+    --gold-light: #ffe885;
+    --crimson: #8b0000;
+    --crimson-bright: #d90429;
+    --dark-bg: #120808;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--dark-bg);
+    color: #fff;
+    font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'MS PMincho', serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+  }
+
+  #bg-canvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  #game-wrapper {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px;
+    max-width: 100vw;
+    max-height: 100vh;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 8px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 12px rgba(212, 175, 55, 0.6);
+  }
+
+  header h1 {
+    margin: 0;
+    font-size: clamp(20px, 3.2vw, 32px);
+    color: var(--gold-light);
+    letter-spacing: 0.15em;
+    border-bottom: 2px solid var(--gold);
+    padding-bottom: 2px;
+  }
+
+  .main-stage {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .board-container {
+    position: relative;
+    border: 4px solid var(--gold);
+    border-radius: 6px;
+    box-shadow: 0 0 25px rgba(212, 175, 55, 0.5), inset 0 0 15px rgba(0,0,0,0.9);
+    background: rgba(15, 5, 5, 0.88);
+    transition: box-shadow 0.3s, border-color 0.3s;
+  }
+
+  .board-container.danger {
+    border-color: #ff2a2a;
+    box-shadow: 0 0 35px rgba(255, 0, 0, 0.9), inset 0 0 20px rgba(255, 0, 0, 0.5);
+    animation: shakeBorder 0.4s infinite;
+  }
+
+  @keyframes shakeBorder {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(-2px, 1px); }
+    75% { transform: translate(2px, -1px); }
+  }
+
+  #game-canvas {
+    display: block;
+    cursor: pointer;
+    width: min(56vw, 380px);
+    height: min(112vw, 760px);
+    max-height: 76vh;
+    max-width: 38vh;
+  }
+
+  #fx-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: clamp(130px, 22vw, 180px);
+  }
+
+  .panel-box {
+    background: linear-gradient(180deg, rgba(40, 10, 10, 0.92), rgba(20, 5, 5, 0.95));
+    border: 2px solid var(--gold);
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+  }
+
+  .panel-title {
+    font-size: 14px;
+    color: var(--gold);
+    border-bottom: 1px solid rgba(212, 175, 55, 0.4);
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+    letter-spacing: 0.1em;
+  }
+
+  .panel-value {
+    font-size: clamp(18px, 2.5vw, 24px);
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 0 8px rgba(255, 232, 133, 0.5);
+  }
+
+  #next-canvas {
+    display: block;
+    margin: 0 auto;
+    width: 100px;
+    height: 100px;
+  }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .ctrl-btn {
+    background: linear-gradient(180deg, #7a0000, #420000);
+    color: var(--gold-light);
+    border: 1.5px solid var(--gold);
+    border-radius: 6px;
+    padding: 10px 4px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 3px 0 #260000;
+    transition: transform 0.05s, background 0.15s;
+  }
+
+  .ctrl-btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #260000;
+  }
+
+  .ctrl-btn.wide {
+    grid-column: span 3;
+    font-size: 14px;
+    padding: 8px;
+  }
+
+  .audio-btn {
+    background: linear-gradient(180deg, #b8860b, #705000);
+    color: #fff;
+    border: 1.5px solid #fff3b0;
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    width: 100%;
+  }
+
+  .help-text {
+    font-size: 11px;
+    color: #ddd;
+    line-height: 1.4;
+    text-align: left;
+    font-family: sans-serif;
+  }
+
+  #overlay-screen {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 2, 2, 0.88);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    text-align: center;
+    padding: 20px;
+  }
+
+  #overlay-screen h2 {
+    font-size: 28px;
+    color: var(--gold-light);
+    margin: 0 0 12px 0;
+    text-shadow: 0 0 15px var(--crimson-bright);
+  }
+
+  #overlay-screen p {
+    font-size: 14px;
+    margin: 0 0 20px 0;
+    line-height: 1.6;
+  }
+
+  .start-btn {
+    background: linear-gradient(180deg, #d90429, #8b0000);
+    color: var(--gold-light);
+    border: 2px solid var(--gold-light);
+    padding: 14px 32px;
+    font-size: 20px;
+    font-family: inherit;
+    font-weight: 800;
+    border-radius: 8px;
+    cursor: pointer;
+    letter-spacing: 0.15em;
+    box-shadow: 0 0 20px rgba(217, 4, 41, 0.8);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+
+  .start-btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 0 30px rgba(255, 232, 133, 0.9);
+  }
+
+  #danger-alert {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(200, 0, 0, 0.9);
+    color: #fff;
+    border: 2px solid #ffe885;
+    padding: 4px 14px;
+    font-size: 14px;
+    font-weight: bold;
+    border-radius: 4px;
+    letter-spacing: 0.15em;
+    z-index: 30;
+    display: none;
+    animation: blinkAlert 0.5s infinite alternate;
+    white-space: nowrap;
+  }
+
+  @keyframes blinkAlert {
+    from { opacity: 1; transform: translateX(-50%) scale(1.03); }
+    to { opacity: 0.4; transform: translateX(-50%) scale(0.98); }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<div id="game-wrapper">
+  <header>
+    <h1>大日本帝国 軍艦行進曲テトリス</h1>
+  </header>
+
+  <div class="main-stage">
+    <div class="board-container" id="board-container">
+      <div id="danger-alert">⚠ 警戒警報：敵機接近中 ⚠</div>
+      <canvas id="game-canvas" width="300" height="600"></canvas>
+      <canvas id="fx-canvas" width="300" height="600"></canvas>
+
+      <div id="overlay-screen">
+        <h2 id="overlay-title">出撃準備完了</h2>
+        <p id="overlay-desc">
+          盤面クリックでその列へ移動＆急降下！<br>
+          右クリック・ホイールで回転。<br>
+          ライン消去で陸海空の兵器が突撃！
+        </p>
+        <button class="start-btn" id="start-btn">出撃開始</button>
+      </div>
+    </div>
+
+    <div class="side-panel">
+      <div class="panel-box">
+        <div class="panel-title">次ノ兵器</div>
+        <canvas id="next-canvas" width="100" height="100"></canvas>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-title">戦果（得点）</div>
+        <div class="panel-value" id="score-val">0</div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-title">撃破ライン</div>
+        <div class="panel-value" id="lines-val">0</div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-title">階級</div>
+        <div class="panel-value" id="rank-val" style="font-size: 16px; color: #ffe885;">二等兵</div>
+      </div>
+
+      <div class="panel-box">
+        <button class="audio-btn" id="bgm-toggle">🔊 軍艦マーチ：入</button>
+        <div class="controls-grid">
+          <button class="ctrl-btn" id="btn-left">◀</button>
+          <button class="ctrl-btn" id="btn-rotate">↻</button>
+          <button class="ctrl-btn" id="btn-right">▶</button>
+          <button class="ctrl-btn wide" id="btn-drop">▼ 一斉投下</button>
+        </div>
+      </div>
+
+      <div class="panel-box help-text">
+        <b>【マウス操作】</b><br>
+        ・左クリック：指定列へ移動＆落下<br>
+        ・右クリック / ホイール：回転<br>
+        ・キーボード矢印 / Spaceも対応
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==========================================
+// 1. Web Audio API 軍艦行進曲（軍艦マーチ）＆効果音エンジン
+// ==========================================
+class WarshipAudio {
+  constructor() {
+    this.ctx = null;
+    this.isPlaying = false;
+    this.bgmEnabled = true;
+    this.isDanger = false;
+    this.timerId = null;
+    this.step = 0;
+
+    // 軍艦行進曲（瀬戸口藤吉 作曲）主旋律（ヘ長調 / F Major）
+    // 「守るも攻むるも黒鉄の〜浮かべる城ぞ頼みなる〜」
+    this.melody = [
+      [349.23, 2], [349.23, 1], [349.23, 1], [440.00, 2], [523.25, 2],
+      [587.33, 2], [523.25, 2], [440.00, 2], [349.23, 2],
+
+      // Aメロ：「まーもるーも せーむるーも」
+      [523.25, 3], [440.00, 1], [523.25, 3], [587.33, 1],
+      [523.25, 2], [440.00, 2], [349.23, 4],
+      // 「くーろがーねーのー」
+      [392.00, 3], [392.00, 1], [440.00, 3], [523.25, 1],
+      [440.00, 6], [0, 2],
+
+      // 「うーかべーる しーろぞー」
+      [523.25, 3], [440.00, 1], [523.25, 3], [587.33, 1],
+      [698.46, 2], [587.33, 2], [523.25, 4],
+      // 「たーのみーなーるー」
+      [587.33, 3], [523.25, 1], [440.00, 3], [392.00, 1],
+      [349.23, 6], [0, 2],
+
+      // Bメロ：「ひーのーもーとーをー まーもるーべーくー」
+      [698.46, 2], [659.25, 2], [587.33, 2], [523.25, 2],
+      [587.33, 2], [523.25, 2], [440.00, 4],
+      [523.25, 3], [440.00, 1], [392.00, 3], [440.00, 1],
+      [523.25, 6], [0, 2],
+
+      // 「いーまーこそー ふーねーはー いーでーゆーけー」
+      [698.46, 2], [659.25, 2], [587.33, 2], [523.25, 2],
+      [587.33, 2], [698.46, 2], [783.99, 4],
+      [698.46, 3], [587.33, 1], [523.25, 3], [392.00, 1],
+      [349.23, 6], [0, 2]
+    ];
+
+    this.bassNotes = [174.61, 261.63, 174.61, 220.00];
+  }
+
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  startBGM() {
+    this.init();
+    if (this.isPlaying) return;
+    this.isPlaying = true;
+    this.step = 0;
+    this.scheduleNext();
+  }
+
+  stopBGM() {
+    this.isPlaying = false;
+    if (this.timerId) {
+      clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  setDanger(danger) {
+    this.isDanger = danger;
+  }
+
+  scheduleNext() {
+    if (!this.isPlaying) return;
+
+    if (this.bgmEnabled && this.ctx) {
+      const [freq, dur] = this.melody[this.step % this.melody.length];
+      const sixteenthTime = this.isDanger ? 0.088 : 0.125;
+      const noteDuration = dur * sixteenthTime;
+
+      if (freq > 0) {
+        const playFreq = this.isDanger ? freq * 1.05946 : freq;
+        this.playBrass(playFreq, noteDuration * 0.92);
+      }
+
+      const bassFreq = this.bassNotes[this.step % this.bassNotes.length];
+      this.playBass(this.isDanger ? bassFreq * 1.05946 : bassFreq, noteDuration * 0.7);
+      this.playSnare(this.step % 2 === 0 ? 0.08 : 0.14);
+
+      this.step++;
+      this.timerId = setTimeout(() => this.scheduleNext(), noteDuration * 1000);
+    } else {
+      this.timerId = setTimeout(() => this.scheduleNext(), 200);
+    }
+  }
+
+  playBrass(freq, duration) {
+    const now = this.ctx.currentTime;
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'square';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.frequency.setValueAtTime(freq * 1.003, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(this.isDanger ? 2600 : 1900, now);
+    filter.frequency.exponentialRampToValueAtTime(900, now + duration);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.02);
+    gain.gain.setValueAtTime(0.12, now + duration * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + duration);
+    osc2.stop(now + duration);
+  }
+
+  playBass(freq, duration) {
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playSnare(vol) {
+    const now = this.ctx.currentTime;
+    const bufferSize = this.ctx.sampleRate * 0.06;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 1200;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start(now);
+  }
+
+  playMove() {
+    if (!this.bgmEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(600, now + 0.04);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
+  playDrop() {
+    if (!this.bgmEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  playExplosion(lines) {
+    if (!this.bgmEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const duration = 0.45 + lines * 0.12;
+
+    const osc = this.ctx.createOscillator();
+    const oscGain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + duration);
+    oscGain.gain.setValueAtTime(0.35, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(oscGain);
+    oscGain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+
+    const bufferSize = this.ctx.sampleRate * duration;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.25));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1100, now);
+    filter.frequency.exponentialRampToValueAtTime(120, now + duration);
+
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.45, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(this.ctx.destination);
+    noise.start(now);
+  }
+}
+
+const audio = new WarshipAudio();
+
+// ==========================================
+// 2. 動的背景アニメーション（旭日・波涛・ピンチ時警戒背景）
+// ==========================================
+const bgCanvas = document.getElementById('bg-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+let bgAngle = 0;
+let waveOffset = 0;
+let isDangerMode = false;
+
+function resizeBg() {
+  bgCanvas.width = window.innerWidth;
+  bgCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeBg);
+resizeBg();
+
+function drawBackground() {
+  const w = bgCanvas.width;
+  const h = bgCanvas.height;
+  const cx = w / 2;
+  const cy = h * 0.45;
+  const maxRadius = Math.hypot(w, h);
+
+  const grad = bgCtx.createRadialGradient(cx, cy, 10, cx, cy, maxRadius * 0.8);
+  if (isDangerMode) {
+    const pulse = (Math.sin(Date.now() * 0.012) + 1) * 0.5;
+    grad.addColorStop(0, `rgba(${180 + pulse * 75}, 10, 10, 1)`);
+    grad.addColorStop(0.5, '#3b0000');
+    grad.addColorStop(1, '#0a0000');
+  } else {
+    grad.addColorStop(0, '#ffe885');
+    grad.addColorStop(0.25, '#c1121f');
+    grad.addColorStop(0.7, '#590d14');
+    grad.addColorStop(1, '#140406');
+  }
+  bgCtx.fillStyle = grad;
+  bgCtx.fillRect(0, 0, w, h);
+
+  bgCtx.save();
+  bgCtx.translate(cx, cy);
+  bgCtx.rotate(bgAngle);
+  const rays = 16;
+  const step = (Math.PI * 2) / rays;
+  for (let i = 0; i < rays; i++) {
+    bgCtx.beginPath();
+    bgCtx.moveTo(0, 0);
+    bgCtx.arc(0, 0, maxRadius, i * step, i * step + step * 0.48);
+    bgCtx.closePath();
+    bgCtx.fillStyle = isDangerMode
+      ? 'rgba(255, 30, 30, 0.16)'
+      : 'rgba(255, 225, 120, 0.14)';
+    bgCtx.fill();
+  }
+  bgCtx.restore();
+
+  for (let layer = 0; layer < 3; layer++) {
+    bgCtx.beginPath();
+    const baseY = h * (0.78 + layer * 0.07);
+    bgCtx.moveTo(0, h);
+    for (let x = 0; x <= w + 40; x += 30) {
+      const y = baseY + Math.sin((x * 0.012) + waveOffset * (1 + layer * 0.35) + layer) * (18 - layer * 3);
+      bgCtx.lineTo(x, y);
+    }
+    bgCtx.lineTo(w, h);
+    bgCtx.closePath();
+    if (isDangerMode) {
+      bgCtx.fillStyle = `rgba(${60 - layer * 15}, 0, 0, ${0.55 + layer * 0.15})`;
+    } else {
+      bgCtx.fillStyle = `rgba(15, 25, 45, ${0.45 + layer * 0.18})`;
+    }
+    bgCtx.fill();
+  }
+
+  bgAngle += isDangerMode ? 0.012 : 0.004;
+  waveOffset += isDangerMode ? 0.09 : 0.045;
+  requestAnimationFrame(drawBackground);
+}
+drawBackground();
+
+// ==========================================
+// 3. ド派手エフェクトエンジン（戦車・戦闘機・潜水艦の突撃＆大爆発）
+// ==========================================
+const fxCanvas = document.getElementById('fx-canvas');
+const fxCtx = fxCanvas.getContext('2d');
+let particles = [];
+let vehicles = [];
+let bannerTexts = [];
+
+function spawnClearEffects(clearedRows, lineCount) {
+  const unitTypes = ['fighter', 'tank', 'submarine'];
+  const labels = ['', '一列撃破！', '二連撃破！', '三連轟沈！', '四連大戦果！！'];
+
+  bannerTexts.push({
+    text: labels[lineCount] || '大戦果！！',
+    x: fxCanvas.width / 2,
+    y: clearedRows[0] * 30 + 15,
+    scale: 0.5,
+    alpha: 1.0,
+    life: 55
+  });
+
+  clearedRows.forEach((row, idx) => {
+    const y = row * 30 + 15;
+    const type = unitTypes[(row + idx) % unitTypes.length];
+    const fromLeft = idx % 2 === 0;
+
+    vehicles.push({
+      type: type,
+      x: fromLeft ? -40 : fxCanvas.width + 40,
+      y: y,
+      vx: fromLeft ? 11 : -11,
+      vy: type === 'fighter' ? -2.2 : 0,
+      life: 38
+    });
+
+    for (let i = 0; i < 28; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 8;
+      particles.push({
+        x: Math.random() * fxCanvas.width,
+        y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 3 + Math.random() * 6,
+        color: ['#ffbe0b', '#fb5607', '#ff006e', '#ffffff'][Math.floor(Math.random() * 4)],
+        life: 30 + Math.random() * 20
+      });
+    }
+  });
+}
+
+function drawVehicleSilhouette(ctx, v) {
+  ctx.save();
+  ctx.translate(v.x, v.y);
+  if (v.vx < 0) ctx.scale(-1, 1);
+
+  ctx.fillStyle = '#ffe885';
+  ctx.strokeStyle = '#d90429';
+  ctx.lineWidth = 2;
+
+  if (v.type === 'fighter') {
+    ctx.beginPath();
+    ctx.moveTo(26, 0);
+    ctx.lineTo(-10, -7);
+    ctx.lineTo(-22, -16);
+    ctx.lineTo(-18, 0);
+    ctx.lineTo(-22, 16);
+    ctx.lineTo(-10, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#d90429';
+    ctx.beginPath();
+    ctx.arc(2, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (v.type === 'tank') {
+    ctx.fillRect(-20, 0, 40, 10);
+    ctx.fillRect(-10, -8, 20, 8);
+    ctx.fillRect(10, -5, 18, 3);
+    ctx.strokeRect(-20, 0, 40, 10);
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 28, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(-5, -7, 10, 8);
+  }
+  ctx.restore();
+}
+
+function updateAndDrawFX() {
+  fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+  for (let i = vehicles.length - 1; i >= 0; i--) {
+    const v = vehicles[i];
+    v.x += v.vx;
+    v.y += v.vy;
+    v.life--;
+
+    drawVehicleSilhouette(fxCtx, v);
+
+    if (v.life % 2 === 0) {
+      particles.push({
+        x: v.x,
+        y: v.y,
+        vx: (Math.random() - 0.5) * 4,
+        vy: (Math.random() - 0.5) * 4,
+        size: 5 + Math.random() * 5,
+        color: '#ff5400',
+        life: 18
+      });
+    }
+
+    if (v.life <= 0) {
+      vehicles.splice(i, 1);
+    }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.15;
+    p.size *= 0.94;
+    p.life--;
+
+    fxCtx.fillStyle = p.color;
+    fxCtx.beginPath();
+    fxCtx.arc(p.x, p.y, Math.max(0.5, p.size), 0, Math.PI * 2);
+    fxCtx.fill();
+
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  for (let i = bannerTexts.length - 1; i >= 0; i--) {
+    const b = bannerTexts[i];
+    b.y -= 0.7;
+    b.scale = Math.min(1.25, b.scale + 0.08);
+    b.life--;
+    if (b.life < 15) b.alpha = b.life / 15;
+
+    fxCtx.save();
+    fxCtx.globalAlpha = b.alpha;
+    fxCtx.font = `900 ${Math.floor(26 * b.scale)}px serif`;
+    fxCtx.textAlign = 'center';
+    fxCtx.strokeStyle = '#000';
+    fxCtx.lineWidth = 5;
+    fxCtx.strokeText(b.text, b.x, b.y);
+    fxCtx.fillStyle = '#ffe885';
+    fxCtx.fillText(b.text, b.x, b.y);
+    fxCtx.restore();
+
+    if (b.life <= 0) bannerTexts.splice(i, 1);
+  }
+
+  requestAnimationFrame(updateAndDrawFX);
+}
+updateAndDrawFX();
+
+// ==========================================
+// 4. テトリス本編ロジック＆マウス完全操作
+// ==========================================
+const COLS = 10;
+const ROWS = 20;
+const BLOCK_SIZE = 30;
+
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+const nextCanvas = document.getElementById('next-canvas');
+const nextCtx = nextCanvas.getContext('2d');
+
+const COLORS = [
+  null,
+  '#d90429',
+  '#d4af37',
+  '#2b9348',
+  '#f77f00',
+  '#0077b6',
+  '#9d4edd',
+  '#e63946'
+];
+
+const SHAPES = [
+  [],
+  [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]],
+  [[0,2,0],[0,2,0],[2,2,0]],
+  [[0,3,0],[0,3,0],[0,3,3]],
+  [[4,4],[4,4]],
+  [[0,5,5],[5,5,0],[0,0,0]],
+  [[0,6,0],[6,6,6],[0,0,0]],
+  [[7,7,0],[0,7,7],[0,0,0]]
+];
+
+const RANKS = [
+  { lines: 0, name: '二等兵' },
+  { lines: 3, name: '一等兵' },
+  { lines: 6, name: '上等兵' },
+  { lines: 10, name: '軍曹' },
+  { lines: 15, name: '少尉' },
+  { lines: 22, name: '大尉' },
+  { lines: 30, name: '少佐' },
+  { lines: 40, name: '大佐' },
+  { lines: 55, name: '少将' },
+  { lines: 70, name: '大将' },
+  { lines: 90, name: '元帥' }
+];
+
+let board = [];
+let player = { pos: { x: 0, y: 0 }, matrix: null, next: null };
+let score = 0;
+let lines = 0;
+let dropCounter = 0;
+let dropInterval = 850;
+let lastTime = 0;
+let isGameOver = true;
+let hoverCol = -1;
+
+function createMatrix(w, h) {
+  const matrix = [];
+  while (h--) matrix.push(new Array(w).fill(0));
+  return matrix;
+}
+
+function randomPiece() {
+  const id = Math.floor(Math.random() * 7) + 1;
+  return SHAPES[id].map(row => [...row]);
+}
+
+function drawBlock(context, x, y, colorId, size = BLOCK_SIZE, isGhost = false) {
+  const px = x * size;
+  const py = y * size;
+  if (isGhost) {
+    context.strokeStyle = 'rgba(255, 232, 133, 0.35)';
+    context.lineWidth = 1.5;
+    context.strokeRect(px + 2, py + 2, size - 4, size - 4);
+    return;
+  }
+
+  const baseColor = COLORS[colorId];
+  context.fillStyle = baseColor;
+  context.fillRect(px + 1, py + 1, size - 2, size - 2);
+
+  context.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  context.fillRect(px + 1, py + 1, size - 2, 4);
+  context.fillRect(px + 1, py + 1, 4, size - 2);
+
+  context.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  context.fillRect(px + 1, py + size - 5, size - 2, 4);
+  context.fillRect(px + size - 5, py + 1, 4, size - 2);
+
+  context.strokeStyle = '#ffe885';
+  context.lineWidth = 1;
+  context.strokeRect(px + 1.5, py + 1.5, size - 3, size - 3);
+}
+
+function drawMatrix(context, matrix, offset, size = BLOCK_SIZE, isGhost = false) {
+  matrix.forEach((row, y) => {
+    row.forEach((value, x) => {
+      if (value !== 0) {
+        drawBlock(context, x + offset.x, y + offset.y, value, size, isGhost);
+      }
+    });
+  });
+}
+
+function drawNext() {
+  nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+  if (!player.next) return;
+  const size = 22;
+  const offsetX = (nextCanvas.width / size - player.next.length) / 2;
+  const offsetY = (nextCanvas.height / size - player.next.length) / 2;
+  drawMatrix(nextCtx, player.next, { x: offsetX, y: offsetY }, size);
+}
+
+function collide(board, player) {
+  const [m, o] = [player.matrix, player.pos];
+  for (let y = 0; y < m.length; ++y) {
+    for (let x = 0; x < m[y].length; ++x) {
+      if (m[y][x] !== 0 &&
+          (board[y + o.y] && board[y + o.y][x + o.x]) !== 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function merge(board, player) {
+  player.matrix.forEach((row, y) => {
+    row.forEach((value, x) => {
+      if (value !== 0) {
+        board[y + player.pos.y][x + player.pos.x] = value;
+      }
+    });
+  });
+}
+
+function rotateMatrix(matrix, dir) {
+  for (let y = 0; y < matrix.length; ++y) {
+    for (let x = 0; x < y; ++x) {
+      [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+    }
+  }
+  if (dir > 0) matrix.forEach(row => row.reverse());
+  else matrix.reverse();
+}
+
+function playerRotate(dir) {
+  if (isGameOver) return;
+  const pos = player.pos.x;
+  let offset = 1;
+  rotateMatrix(player.matrix, dir);
+  while (collide(board, player)) {
+    player.pos.x += offset;
+    offset = -(offset + (offset > 0 ? 1 : -1));
+    if (offset > player.matrix.length) {
+      rotateMatrix(player.matrix, -dir);
+      player.pos.x = pos;
+      return;
+    }
+  }
+  audio.playMove();
+}
+
+function playerMove(dir) {
+  if (isGameOver) return;
+  player.pos.x += dir;
+  if (collide(board, player)) {
+    player.pos.x -= dir;
+  } else {
+    audio.playMove();
+  }
+}
+
+function playerHardDrop() {
+  if (isGameOver) return;
+  while (!collide(board, player)) {
+    player.pos.y++;
+  }
+  player.pos.y--;
+  audio.playDrop();
+  lockAndSweep();
+}
+
+function playerDrop() {
+  if (isGameOver) return;
+  player.pos.y++;
+  if (collide(board, player)) {
+    player.pos.y--;
+    audio.playDrop();
+    lockAndSweep();
+  }
+  dropCounter = 0;
+}
+
+function lockAndSweep() {
+  merge(board, player);
+  sweepLines();
+  playerReset();
+  checkDangerState();
+}
+
+function sweepLines() {
+  let clearedRows = [];
+  outer: for (let y = board.length - 1; y >= 0; --y) {
+    for (let x = 0; x < board[y].length; ++x) {
+      if (board[y][x] === 0) continue outer;
+    }
+    clearedRows.push(y);
+    const row = board.splice(y, 1)[0].fill(0);
+    board.unshift(row);
+    ++y;
+  }
+
+  if (clearedRows.length > 0) {
+    const count = clearedRows.length;
+    const points = [0, 100, 300, 600, 1200][count] || 1500;
+    score += points;
+    lines += count;
+    dropInterval = Math.max(180, 850 - lines * 14);
+
+    audio.playExplosion(count);
+    spawnClearEffects(clearedRows, count);
+    updateUI();
+  }
+}
+
+function checkDangerState() {
+  let danger = false;
+  for (let y = 0; y < 7; y++) {
+    if (board[y].some(val => val !== 0)) {
+      danger = true;
+      break;
+    }
+  }
+  isDangerMode = danger;
+  audio.setDanger(danger);
+
+  const container = document.getElementById('board-container');
+  const alertEl = document.getElementById('danger-alert');
+  if (danger && !isGameOver) {
+    container.classList.add('danger');
+    alertEl.style.display = 'block';
+  } else {
+    container.classList.remove('danger');
+    alertEl.style.display = 'none';
+  }
+}
+
+function playerReset() {
+  player.matrix = player.next || randomPiece();
+  player.next = randomPiece();
+  player.pos.y = 0;
+  player.pos.x = Math.floor(COLS / 2) - Math.floor(player.matrix.length / 2);
+  drawNext();
+
+  if (collide(board, player)) {
+    isGameOver = true;
+    audio.stopBGM();
+    document.getElementById('overlay-title').textContent = '玉砕（ゲームオーバー）';
+    document.getElementById('overlay-desc').innerHTML =
+      `最終戦果：<b>${score}</b> 点<br>撃破ライン：<b>${lines}</b> 列<br>最終階級：<b>${document.getElementById('rank-val').textContent}</b>`;
+    document.getElementById('start-btn').textContent = '再出撃';
+    document.getElementById('overlay-screen').style.display = 'flex';
+  }
+}
+
+function updateUI() {
+  document.getElementById('score-val').textContent = score;
+  document.getElementById('lines-val').textContent = lines;
+  let currentRank = RANKS[0].name;
+  for (const r of RANKS) {
+    if (lines >= r.lines) currentRank = r.name;
+  }
+  document.getElementById('rank-val').textContent = currentRank;
+}
+
+function getGhostPosition() {
+  const ghost = {
+    pos: { x: player.pos.x, y: player.pos.y },
+    matrix: player.matrix
+  };
+  while (!collide(board, ghost)) {
+    ghost.pos.y++;
+  }
+  ghost.pos.y--;
+  return ghost.pos;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = isDangerMode ? 'rgba(255, 60, 60, 0.18)' : 'rgba(212, 175, 55, 0.14)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= COLS; x++) {
+    ctx.beginPath();
+    ctx.moveTo(x * BLOCK_SIZE, 0);
+    ctx.lineTo(x * BLOCK_SIZE, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.beginPath();
+    ctx.moveTo(0, y * BLOCK_SIZE);
+    ctx.lineTo(canvas.width, y * BLOCK_SIZE);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(255, 40, 40, 0.5)';
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, 7 * BLOCK_SIZE);
+  ctx.lineTo(canvas.width, 7 * BLOCK_SIZE);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (hoverCol >= 0 && hoverCol < COLS && !isGameOver) {
+    ctx.fillStyle = 'rgba(255, 232, 133, 0.08)';
+    ctx.fillRect(hoverCol * BLOCK_SIZE, 0, BLOCK_SIZE, canvas.height);
+  }
+
+  drawMatrix(ctx, board, { x: 0, y: 0 });
+
+  if (!isGameOver && player.matrix) {
+    const ghostPos = getGhostPosition();
+    drawMatrix(ctx, player.matrix, ghostPos, BLOCK_SIZE, true);
+    drawMatrix(ctx, player.matrix, player.pos);
+  }
+}
+
+function update(time = 0) {
+  if (!isGameOver) {
+    const deltaTime = time - lastTime;
+    lastTime = time;
+    dropCounter += deltaTime;
+    if (dropCounter > dropInterval) {
+      playerDrop();
+    }
+    draw();
+  }
+  requestAnimationFrame(update);
+}
+
+// ==========================================
+// 5. マウス・タッチ・キーボード入力イベント
+// ==========================================
+function getCanvasCol(clientX) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const canvasX = (clientX - rect.left) * scaleX;
+  return Math.floor(canvasX / BLOCK_SIZE);
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  if (isGameOver) return;
+  const col = getCanvasCol(e.clientX);
+  hoverCol = col;
+
+  const pieceWidth = player.matrix[0].length;
+  const targetX = Math.max(0, Math.min(COLS - pieceWidth, col - Math.floor(pieceWidth / 2)));
+  if (targetX !== player.pos.x) {
+    const oldX = player.pos.x;
+    player.pos.x = targetX;
+    if (collide(board, player)) {
+      player.pos.x = oldX;
+    }
+  }
+});
+
+canvas.addEventListener('mouseleave', () => {
+  hoverCol = -1;
+});
+
+canvas.addEventListener('click', (e) => {
+  if (isGameOver) return;
+  const col = getCanvasCol(e.clientX);
+  const pieceWidth = player.matrix[0].length;
+  const targetX = Math.max(0, Math.min(COLS - pieceWidth, col - Math.floor(pieceWidth / 2)));
+
+  const step = targetX > player.pos.x ? 1 : -1;
+  while (player.pos.x !== targetX) {
+    player.pos.x += step;
+    if (collide(board, player)) {
+      player.pos.x -= step;
+      break;
+    }
+  }
+  playerHardDrop();
+});
+
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  playerRotate(1);
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  playerRotate(e.deltaY > 0 ? 1 : -1);
+}, { passive: false });
+
+document.addEventListener('keydown', (e) => {
+  if (isGameOver) return;
+  if (e.key === 'ArrowLeft') playerMove(-1);
+  else if (e.key === 'ArrowRight') playerMove(1);
+  else if (e.key === 'ArrowDown') playerDrop();
+  else if (e.key === 'ArrowUp' || e.key === 'x' || e.key === 'X') playerRotate(1);
+  else if (e.key === 'z' || e.key === 'Z') playerRotate(-1);
+  else if (e.key === ' ') {
+    e.preventDefault();
+    playerHardDrop();
+  }
+});
+
+document.getElementById('btn-left').addEventListener('click', () => playerMove(-1));
+document.getElementById('btn-right').addEventListener('click', () => playerMove(1));
+document.getElementById('btn-rotate').addEventListener('click', () => playerRotate(1));
+document.getElementById('btn-drop').addEventListener('click', () => playerHardDrop());
+
+document.getElementById('bgm-toggle').addEventListener('click', (e) => {
+  audio.bgmEnabled = !audio.bgmEnabled;
+  e.target.textContent = audio.bgmEnabled ? '🔊 軍艦マーチ：入' : '🔇 軍艦マーチ：切';
+  if (audio.bgmEnabled && !isGameOver) audio.startBGM();
+});
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  board = createMatrix(COLS, ROWS);
+  score = 0;
+  lines = 0;
+  dropInterval = 850;
+  isDangerMode = false;
+  isGameOver = false;
+  particles = [];
+  vehicles = [];
+  bannerTexts = [];
+  updateUI();
+  checkDangerState();
+  player.next = randomPiece();
+  playerReset();
+  document.getElementById('overlay-screen').style.display = 'none';
+  audio.startBGM();
+  lastTime = performance.now();
+});
+
+requestAnimationFrame(update);
+</script>
+</body>
+</html>
