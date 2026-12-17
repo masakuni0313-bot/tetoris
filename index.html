@@ -476,12 +476,15 @@ class WarshipAudio {
     this.bgmEnabled = true;
     this.isDanger = false;
     this.timerId = null;
+    this.drumTimerId = null;
+    this.battleLevel = 0;
     this.step = 0;
     // 海上自衛隊東京音楽隊の公式公開音源（吹奏版・フル演奏）
     this.track = new Audio('https://www.mod.go.jp/msdf/tokyoband/img/gunkan02.mp3');
     this.track.preload = 'auto';
     this.track.loop = true;
-    this.track.volume = 0.48;
+    this.baseVolume = 0.48;
+    this.track.volume = this.baseVolume;
 
     // 軍艦行進曲（瀬戸口藤吉 作曲）主旋律（ヘ長調 / F Major）
     // 公式楽譜の歌唱箇所に合わせ、「守るも攻むるも」から演奏を開始する構成。
@@ -530,6 +533,7 @@ class WarshipAudio {
     this.init();
     if (!this.bgmEnabled) return;
     this.isPlaying = true;
+    this.scheduleBattleDrums();
     const playback = this.track.play();
     if (playback && typeof playback.catch === 'function') {
       playback.catch(() => { this.isPlaying = false; });
@@ -544,10 +548,50 @@ class WarshipAudio {
       clearTimeout(this.timerId);
       this.timerId = null;
     }
+    if (this.drumTimerId) {
+      clearTimeout(this.drumTimerId);
+      this.drumTimerId = null;
+    }
+    this.track.playbackRate = 1;
+    this.track.volume = this.baseVolume;
   }
 
   setDanger(danger) {
     this.isDanger = danger;
+    this.applyBattleMix();
+  }
+
+  setBattleLevel(totalLines) {
+    // 撃破ラインに応じて戦況を段階的に激化させる
+    this.battleLevel = totalLines >= 30 ? 3 : totalLines >= 20 ? 2 : totalLines >= 10 ? 1 : 0;
+    this.applyBattleMix();
+  }
+
+  applyBattleMix() {
+    const dangerBoost = this.isDanger ? 1 : 0;
+    const level = Math.min(3, this.battleLevel + dangerBoost);
+    // 公式演奏の雰囲気を壊さないよう、速度変化はごく控えめにする
+    this.track.playbackRate = [1, 1.015, 1.03, 1.045][level];
+    this.track.volume = [this.baseVolume, 0.50, 0.52, 0.54][level];
+  }
+
+  scheduleBattleDrums() {
+    if (!this.isPlaying || !this.bgmEnabled || !this.ctx) return;
+    const level = Math.min(3, this.battleLevel + (this.isDanger ? 1 : 0));
+    if (level === 0) {
+      this.drumTimerId = setTimeout(() => this.scheduleBattleDrums(), 700);
+      return;
+    }
+    const beatMs = [700, 620, 520][Math.min(2, level - 1)];
+    const beat = this.drumBeat || 0;
+    const kickVolume = [0, 0.10, 0.14, 0.18][level];
+    const snareVolume = [0, 0.08, 0.12, 0.16][level];
+    this.playKick(kickVolume);
+    if (beat % 2 === 1 || (level >= 3 && beat % 4 === 2)) {
+      this.playSnare(snareVolume);
+    }
+    this.drumBeat = beat + 1;
+    this.drumTimerId = setTimeout(() => this.scheduleBattleDrums(), beatMs);
   }
 
   scheduleNext() {
@@ -1333,6 +1377,7 @@ function sweepLines() {
     dropInterval = Math.max(180, 850 - lines * 14);
 
     audio.playExplosion(count);
+    audio.setBattleLevel(lines);
     spawnClearEffects(clearedRows, count);
     updateUI();
   }
@@ -1599,6 +1644,7 @@ document.getElementById('start-btn').addEventListener('click', () => {
   board = createMatrix(COLS, ROWS);
   score = 0;
   lines = 0;
+  audio.setBattleLevel(0);
   dropInterval = 850;
   isDangerMode = false;
   isGameOver = false;
