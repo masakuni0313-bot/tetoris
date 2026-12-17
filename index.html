@@ -392,7 +392,7 @@
 <div id="game-wrapper">
   <header>
     <h1>大日本帝国 軍艦行進曲テトリス</h1>
-    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-03</div>
+    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-04</div>
   </header>
 
   <div class="main-stage">
@@ -548,17 +548,32 @@ class WarshipAudio {
 
     if (this.bgmEnabled && this.ctx) {
       const [freq, dur] = this.melody[this.step % this.melody.length];
-      const sixteenthTime = this.isDanger ? 0.088 : 0.125;
-      const noteDuration = dur * sixteenthTime;
+      const beatUnit = this.isDanger ? 0.105 : 0.125; // 行進曲の16分音符
+      const noteDuration = dur * beatUnit;
+      const nowStep = this.step;
 
       if (freq > 0) {
         const playFreq = this.isDanger ? freq * 1.05946 : freq;
-        this.playBrass(playFreq, noteDuration * 0.92);
+        // 主旋律：トランペット風の明るい金管
+        this.playBrass(playFreq, noteDuration * 0.94, 0.15);
+        // 和声：長三度・完全五度を薄く重ね、吹奏楽らしい厚みを作る
+        if (nowStep % 3 !== 1) {
+          this.playBrass(playFreq * 1.25, noteDuration * 0.82, 0.045);
+        }
+        if (nowStep % 4 === 0) {
+          this.playBrass(playFreq * 1.5, noteDuration * 0.72, 0.025);
+        }
       }
 
-      const bassFreq = this.bassNotes[this.step % this.bassNotes.length];
-      this.playBass(this.isDanger ? bassFreq * 1.05946 : bassFreq, noteDuration * 0.7);
-      this.playSnare(this.step % 2 === 0 ? 0.08 : 0.14);
+      const bassFreq = this.bassNotes[nowStep % this.bassNotes.length];
+      this.playBass(this.isDanger ? bassFreq * 1.05946 : bassFreq, noteDuration * 0.82);
+      // 2拍子の行進リズム：スネアの裏打ち＋低いバスドラム
+      if (nowStep % 2 === 0) {
+        this.playSnare(nowStep % 4 === 0 ? 0.16 : 0.10);
+        this.playKick(nowStep % 4 === 0 ? 0.20 : 0.12);
+      } else if (nowStep % 4 === 3) {
+        this.playSnare(0.075);
+      }
 
       this.step++;
       this.timerId = setTimeout(() => this.scheduleNext(), noteDuration * 1000);
@@ -567,36 +582,43 @@ class WarshipAudio {
     }
   }
 
-  playBrass(freq, duration) {
+  playBrass(freq, duration, volume = 0.12) {
     const now = this.ctx.currentTime;
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
+    const osc3 = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
     osc1.type = 'sawtooth';
     osc2.type = 'square';
+    osc3.type = 'triangle';
     osc1.frequency.setValueAtTime(freq, now);
-    osc2.frequency.setValueAtTime(freq * 1.003, now);
+    osc2.frequency.setValueAtTime(freq * 1.004, now);
+    osc3.frequency.setValueAtTime(freq * 0.5, now);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(this.isDanger ? 2600 : 1900, now);
-    filter.frequency.exponentialRampToValueAtTime(900, now + duration);
+    filter.frequency.setValueAtTime(this.isDanger ? 3200 : 2700, now);
+    filter.Q.setValueAtTime(0.7, now);
+    filter.frequency.exponentialRampToValueAtTime(1050, now + duration);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.14, now + 0.02);
-    gain.gain.setValueAtTime(0.12, now + duration * 0.7);
+    gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.035, duration * 0.18));
+    gain.gain.setValueAtTime(volume * 0.82, now + duration * 0.68);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc1.connect(filter);
     osc2.connect(filter);
+    osc3.connect(filter);
     filter.connect(gain);
     gain.connect(this.ctx.destination);
 
     osc1.start(now);
     osc2.start(now);
+    osc3.start(now);
     osc1.stop(now + duration);
     osc2.stop(now + duration);
+    osc3.stop(now + duration);
   }
 
   playBass(freq, duration) {
@@ -639,6 +661,21 @@ class WarshipAudio {
     filter.connect(gain);
     gain.connect(this.ctx.destination);
     noise.start(now);
+  }
+
+  playKick(vol) {
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(105, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
   }
 
   playMove() {
@@ -797,93 +834,125 @@ function drawBackground() {
 drawBackground();
 
 // ==========================================
-// 3. ド派手エフェクトエンジン（戦車・戦闘機・潜水艦の突撃＆大爆発）
-// ==========================================
+// 3. ド派手エフェクトエンジン（陸海空・総攻撃）
 const fxCanvas = document.getElementById('fx-canvas');
 const fxCtx = fxCanvas.getContext('2d');
 let particles = [];
 let vehicles = [];
+let projectiles = [];
 let bannerTexts = [];
+let screenShake = 0;
+let flashAlpha = 0;
+
+function burst(x, y, amount = 34, colors = ['#ffe885', '#ff8c00', '#f22', '#fff']) {
+  for (let i = 0; i < amount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.8 + Math.random() * 7.5;
+    particles.push({
+      x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      size: 2 + Math.random() * 6,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      life: 22 + Math.random() * 28
+    });
+  }
+}
 
 function spawnClearEffects(clearedRows, lineCount) {
-  const unitTypes = ['fighter', 'tank', 'submarine'];
-  const labels = ['', '一列撃破！', '二連撃破！', '三連轟沈！', '四連大戦果！！'];
-
+  const labels = ['', '一列撃破！', '二連撃破！！', '三連轟沈！！！', '四連大戦果！！'];
+  const yCenter = clearedRows.reduce((sum, row) => sum + row * 30 + 15, 0) / clearedRows.length;
   bannerTexts.push({
-    text: labels[lineCount] || '大戦果！！',
-    x: fxCanvas.width / 2,
-    y: clearedRows[0] * 30 + 15,
-    scale: 0.5,
-    alpha: 1.0,
-    life: 55
+    text: labels[lineCount] || '完全制圧！！',
+    x: fxCanvas.width / 2, y: yCenter, scale: 0.55, alpha: 1, life: 68
+  });
+
+  // 消去ライン数に応じて参加兵器を増やす。4ラインは陸海空の総攻撃。
+  let assault = [];
+  if (lineCount === 1) assault = ['tank'];
+  else if (lineCount === 2) assault = ['fighter', 'submarine'];
+  else if (lineCount === 3) assault = ['fighter', 'submarine', 'tank'];
+  else assault = ['battleship', 'fighter', 'submarine', 'tank'];
+
+  assault.forEach((type, i) => {
+    const fromLeft = i % 2 === 0;
+    const y = type === 'fighter' ? 82 + i * 12 :
+              type === 'battleship' ? 475 :
+              type === 'submarine' ? 535 : 150 + i * 24;
+    vehicles.push({
+      type, x: fromLeft ? -105 : fxCanvas.width + 105, y,
+      vx: (fromLeft ? 1 : -1) * (type === 'battleship' ? 3.2 : type === 'fighter' ? 8.5 : 5.2),
+      vy: type === 'fighter' ? 1.2 : 0,
+      life: type === 'battleship' ? 130 : 70,
+      fire: 5 + i * 7,
+      phase: Math.random() * Math.PI * 2
+    });
   });
 
   clearedRows.forEach((row, idx) => {
     const y = row * 30 + 15;
-    const type = unitTypes[(row + idx) % unitTypes.length];
-    const fromLeft = idx % 2 === 0;
-
-    vehicles.push({
-      type: type,
-      x: fromLeft ? -40 : fxCanvas.width + 40,
-      y: y,
-      vx: fromLeft ? 11 : -11,
-      vy: type === 'fighter' ? -2.2 : 0,
-      life: 38
-    });
-
-    for (let i = 0; i < 28; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 2 + Math.random() * 8;
-      particles.push({
-        x: Math.random() * fxCanvas.width,
-        y: y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        size: 3 + Math.random() * 6,
-        color: ['#ffbe0b', '#fb5607', '#ff006e', '#ffffff'][Math.floor(Math.random() * 4)],
-        life: 30 + Math.random() * 20
-      });
+    burst(35 + Math.random() * 230, y, lineCount === 4 ? 48 : 30);
+    if (lineCount >= 3) {
+      burst(150, y, 24, ['#8be9fd', '#fff', '#ffe885']);
     }
   });
+
+  screenShake = Math.max(screenShake, lineCount * 2.8);
+  flashAlpha = Math.max(flashAlpha, lineCount * 0.12);
+}
+
+function fireProjectile(v) {
+  if (v.type === 'battleship') {
+    projectiles.push({ type: 'shell', x: v.x + (v.vx > 0 ? 48 : -48), y: v.y - 8, vx: v.vx > 0 ? 2.5 : -2.5, vy: -2.8, life: 70 });
+    projectiles.push({ type: 'shell', x: v.x + (v.vx > 0 ? 48 : -48), y: v.y - 8, vx: v.vx > 0 ? 2 : -2, vy: -1.8, life: 70 });
+  } else if (v.type === 'fighter') {
+    projectiles.push({ type: 'bomb', x: v.x, y: v.y + 9, vx: v.vx * 0.15, vy: 4.5, life: 55 });
+  } else if (v.type === 'submarine') {
+    projectiles.push({ type: 'torpedo', x: v.x + (v.vx > 0 ? 25 : -25), y: v.y + 4, vx: v.vx > 0 ? 6 : -6, vy: 0, life: 60 });
+  } else if (v.type === 'tank') {
+    projectiles.push({ type: 'shell', x: v.x + (v.vx > 0 ? 25 : -25), y: v.y - 7, vx: v.vx > 0 ? 7 : -7, vy: -0.5, life: 35 });
+  }
 }
 
 function drawVehicleSilhouette(ctx, v) {
   ctx.save();
   ctx.translate(v.x, v.y);
   if (v.vx < 0) ctx.scale(-1, 1);
-
-  ctx.fillStyle = '#ffe885';
-  ctx.strokeStyle = '#d90429';
+  ctx.fillStyle = v.type === 'submarine' ? '#b9d7e8' : '#ffe885';
+  ctx.strokeStyle = '#6b1010';
   ctx.lineWidth = 2;
 
   if (v.type === 'fighter') {
     ctx.beginPath();
-    ctx.moveTo(26, 0);
-    ctx.lineTo(-10, -7);
-    ctx.lineTo(-22, -16);
-    ctx.lineTo(-18, 0);
-    ctx.lineTo(-22, 16);
-    ctx.lineTo(-10, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#d90429';
-    ctx.beginPath();
-    ctx.arc(2, 0, 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(30, 0); ctx.lineTo(2, -5); ctx.lineTo(-15, -18);
+    ctx.lineTo(-12, -4); ctx.lineTo(-28, 0); ctx.lineTo(-12, 4);
+    ctx.lineTo(-15, 18); ctx.lineTo(2, 5); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d90429'; ctx.fillRect(-5, -2, 17, 4);
+    ctx.fillStyle = '#fff'; ctx.fillRect(9, -2, 7, 4);
   } else if (v.type === 'tank') {
-    ctx.fillRect(-20, 0, 40, 10);
-    ctx.fillRect(-10, -8, 20, 8);
-    ctx.fillRect(10, -5, 18, 3);
-    ctx.strokeRect(-20, 0, 40, 10);
-  } else {
+    ctx.fillStyle = '#68764b';
+    ctx.fillRect(-24, -1, 48, 12);
+    ctx.fillRect(-15, -9, 29, 9);
+    ctx.fillRect(5, -7, 30, 3);
+    ctx.strokeRect(-24, -1, 48, 12);
+    ctx.fillStyle = '#d6c58b';
+    for (let x = -17; x <= 15; x += 10) { ctx.beginPath(); ctx.arc(x, 5, 3, 0, Math.PI * 2); ctx.fill(); }
+  } else if (v.type === 'submarine') {
+    ctx.beginPath(); ctx.ellipse(0, 4, 34, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-7, -8, 15, 12); ctx.fillRect(-2, -13, 5, 6);
+    ctx.strokeStyle = '#d7f5ff'; ctx.beginPath(); ctx.moveTo(-28, 13); ctx.lineTo(28, 13); ctx.stroke();
+  } else if (v.type === 'battleship') {
+    ctx.fillStyle = '#aeb7bd';
     ctx.beginPath();
-    ctx.ellipse(0, 4, 28, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillRect(-5, -7, 10, 8);
+    ctx.moveTo(-62, 0); ctx.lineTo(54, 0); ctx.lineTo(42, 13);
+    ctx.lineTo(-48, 13); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e5e5e5';
+    ctx.fillRect(-22, -12, 43, 12);
+    ctx.fillRect(-9, -23, 18, 11);
+    ctx.fillRect(-33, -16, 13, 4); ctx.fillRect(15, -16, 13, 4);
+    ctx.fillStyle = '#333';
+    ctx.fillRect(-37, -18, 22, 3); ctx.fillRect(17, -18, 22, 3);
+    ctx.fillStyle = '#d90429'; ctx.fillRect(-4, -31, 8, 8);
+    ctx.fillStyle = '#ffe885'; ctx.fillRect(28, -17, 12, 2);
   }
   ctx.restore();
 }
@@ -891,71 +960,90 @@ function drawVehicleSilhouette(ctx, v) {
 function updateAndDrawFX() {
   fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
+  if (screenShake > 0.2) {
+    fxCanvas.style.transform = 'translate(' + ((Math.random() - 0.5) * screenShake) + 'px,' +
+      ((Math.random() - 0.5) * screenShake) + 'px)';
+    screenShake *= 0.84;
+  } else {
+    screenShake = 0;
+    fxCanvas.style.transform = '';
+  }
+
   for (let i = vehicles.length - 1; i >= 0; i--) {
     const v = vehicles[i];
-    v.x += v.vx;
-    v.y += v.vy;
-    v.life--;
-
+    v.x += v.vx; v.y += v.vy;
+    v.phase += 0.12; v.fire--;
+    if (v.fire <= 0) { fireProjectile(v); v.fire = v.type === 'battleship' ? 23 : 15; }
     drawVehicleSilhouette(fxCtx, v);
 
-    if (v.life % 2 === 0) {
-      particles.push({
-        x: v.x,
-        y: v.y,
-        vx: (Math.random() - 0.5) * 4,
-        vy: (Math.random() - 0.5) * 4,
-        size: 5 + Math.random() * 5,
-        color: '#ff5400',
-        life: 18
-      });
+    if (v.type === 'battleship' && v.fire > 19) {
+      fxCtx.fillStyle = 'rgba(255,210,90,0.9)';
+      fxCtx.beginPath(); fxCtx.arc(v.x + (v.vx > 0 ? 40 : -40), v.y - 17, 5 + Math.random() * 5, 0, Math.PI * 2); fxCtx.fill();
     }
+    if (v.type === 'fighter' && v.life % 3 === 0) {
+      particles.push({ x: v.x - Math.sign(v.vx) * 20, y: v.y, vx: -v.vx * 0.12, vy: 0.4, size: 2.5, color: '#ffd27d', life: 12 });
+    }
+    v.life--;
+    if (v.life <= 0 || v.x < -150 || v.x > fxCanvas.width + 150) vehicles.splice(i, 1);
+  }
 
-    if (v.life <= 0) {
-      vehicles.splice(i, 1);
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.x += p.vx; p.y += p.vy; p.vy += p.type === 'bomb' || p.type === 'shell' ? 0.10 : 0;
+    p.life--;
+    fxCtx.save();
+    if (p.type === 'torpedo') {
+      fxCtx.strokeStyle = 'rgba(170,230,255,0.9)'; fxCtx.lineWidth = 2;
+      fxCtx.beginPath(); fxCtx.moveTo(p.x - p.vx * 3, p.y); fxCtx.lineTo(p.x, p.y); fxCtx.stroke();
+      fxCtx.fillStyle = '#f4ffff'; fxCtx.beginPath(); fxCtx.arc(p.x, p.y, 3, 0, Math.PI * 2); fxCtx.fill();
+    } else {
+      fxCtx.fillStyle = p.type === 'bomb' ? '#222' : '#fff1a8';
+      fxCtx.beginPath(); fxCtx.arc(p.x, p.y, p.type === 'bomb' ? 4 : 3, 0, Math.PI * 2); fxCtx.fill();
+      fxCtx.fillStyle = 'rgba(255,120,20,0.7)'; fxCtx.fillRect(p.x - 5, p.y - 2, 4, 4);
+    }
+    fxCtx.restore();
+    if (p.life <= 0 || p.x < -10 || p.x > fxCanvas.width + 10 || p.y > fxCanvas.height + 10) {
+      if (p.life > 0) burst(Math.max(5, Math.min(295, p.x)), Math.max(5, Math.min(595, p.y)), 12);
+      projectiles.splice(i, 1);
     }
   }
 
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vy += 0.15;
-    p.size *= 0.94;
-    p.life--;
-
+    p.x += p.vx; p.y += p.vy; p.vy += 0.13;
+    p.vx *= 0.985; p.size *= 0.955; p.life--;
+    fxCtx.globalAlpha = Math.max(0, Math.min(1, p.life / 22));
     fxCtx.fillStyle = p.color;
-    fxCtx.beginPath();
-    fxCtx.arc(p.x, p.y, Math.max(0.5, p.size), 0, Math.PI * 2);
-    fxCtx.fill();
-
+    fxCtx.beginPath(); fxCtx.arc(p.x, p.y, Math.max(0.5, p.size), 0, Math.PI * 2); fxCtx.fill();
+    fxCtx.globalAlpha = 1;
     if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (flashAlpha > 0.005) {
+    fxCtx.fillStyle = 'rgba(255,245,205,' + flashAlpha + ')';
+    fxCtx.fillRect(0, 0, fxCanvas.width, fxCanvas.height);
+    flashAlpha *= 0.78;
   }
 
   for (let i = bannerTexts.length - 1; i >= 0; i--) {
     const b = bannerTexts[i];
-    b.y -= 0.7;
-    b.scale = Math.min(1.25, b.scale + 0.08);
-    b.life--;
-    if (b.life < 15) b.alpha = b.life / 15;
-
+    b.y -= 0.55; b.scale = Math.min(1.3, b.scale + 0.075); b.life--;
+    if (b.life < 18) b.alpha = b.life / 18;
     fxCtx.save();
     fxCtx.globalAlpha = b.alpha;
-    fxCtx.font = `900 ${Math.floor(26 * b.scale)}px serif`;
-    fxCtx.textAlign = 'center';
-    fxCtx.strokeStyle = '#000';
-    fxCtx.lineWidth = 5;
-    fxCtx.strokeText(b.text, b.x, b.y);
-    fxCtx.fillStyle = '#ffe885';
-    fxCtx.fillText(b.text, b.x, b.y);
+    fxCtx.font = '900 ' + Math.floor(25 * b.scale) + 'px serif';
+    fxCtx.textAlign = 'center'; fxCtx.lineWidth = 5;
+    fxCtx.strokeStyle = '#210000'; fxCtx.strokeText(b.text, b.x, b.y);
+    fxCtx.fillStyle = '#ffe885'; fxCtx.fillText(b.text, b.x, b.y);
     fxCtx.restore();
-
     if (b.life <= 0) bannerTexts.splice(i, 1);
   }
 
   requestAnimationFrame(updateAndDrawFX);
 }
 updateAndDrawFX();
+
+// ==========================================
 
 // ==========================================
 // 4. テトリス本編ロジック＆マウス完全操作
@@ -1446,7 +1534,11 @@ document.getElementById('start-btn').addEventListener('click', () => {
   isGameOver = false;
   particles = [];
   vehicles = [];
+  projectiles = [];
   bannerTexts = [];
+  screenShake = 0;
+  flashAlpha = 0;
+  fxCanvas.style.transform = '';
   updateUI();
   checkDangerState();
   player.next = randomPiece();
