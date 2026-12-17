@@ -201,9 +201,20 @@
   .help-text {
     font-size: 11px;
     color: #ddd;
-    line-height: 1.4;
+    line-height: 1.55;
     text-align: left;
     font-family: sans-serif;
+  }
+
+  .help-section + .help-section {
+    border-top: 1px solid rgba(212, 175, 55, 0.35);
+    margin-top: 7px;
+    padding-top: 7px;
+  }
+
+  .help-section b {
+    color: var(--gold-light);
+    letter-spacing: .05em;
   }
 
   #overlay-screen {
@@ -423,10 +434,22 @@
       </div>
 
       <div class="panel-box help-text">
-        <b>【操作方法】</b><br>
-        ・スマホ：タップで位置合わせ／左右スワイプで移動<br>
-        ・上スワイプ：回転／下スワイプ：一斉投下<br>
-        ・PC：マウス、矢印キー、Spaceにも対応
+        <div class="help-section">
+          <b>【スマホ】</b><br>
+          タップ：位置合わせ<br>
+          左右スワイプ：左右移動<br>
+          上スワイプ：回転／下スワイプ：一斉投下<br>
+          画面ボタン：左右移動・回転・一斉投下
+        </div>
+        <div class="help-section">
+          <b>【PC】</b><br>
+          マウス移動：位置合わせ<br>
+          左クリック：位置合わせ＋一斉投下<br>
+          右クリック／ホイール：回転<br>
+          ← →：左右移動／↓：高速落下<br>
+          ↑・X：右回転／Z：左回転<br>
+          Space：一斉投下
+        </div>
       </div>
     </div>
   </div>
