@@ -392,7 +392,7 @@
 <div id="game-wrapper">
   <header>
     <h1>大日本帝国 軍艦行進曲テトリス</h1>
-    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-02</div>
+    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-03</div>
   </header>
 
   <div class="main-stage">
@@ -1133,11 +1133,11 @@ function playerMove(dir) {
 }
 
 function playerHardDrop() {
-  if (isGameOver) return;
-  while (!collide(board, player)) {
-    player.pos.y++;
-  }
-  player.pos.y--;
+  if (isGameOver || !player.matrix) return;
+  // ゴースト表示と同じ着地点計算をそのまま採用する
+  const landing = getLandingPosition();
+  player.pos.x = landing.x;
+  player.pos.y = landing.y;
   audio.playDrop();
   lockAndSweep();
 }
@@ -1235,16 +1235,21 @@ function updateUI() {
   document.getElementById('rank-val').textContent = currentRank;
 }
 
-function getGhostPosition() {
-  const ghost = {
+function getLandingPosition() {
+  if (!player.matrix) return { x: player.pos.x, y: player.pos.y };
+  const landing = {
     pos: { x: player.pos.x, y: player.pos.y },
     matrix: player.matrix
   };
-  while (!collide(board, ghost)) {
-    ghost.pos.y++;
+  while (!collide(board, landing)) {
+    landing.pos.y++;
   }
-  ghost.pos.y--;
-  return ghost.pos;
+  landing.pos.y--;
+  return landing.pos;
+}
+
+function getGhostPosition() {
+  return getLandingPosition();
 }
 
 function draw() {
