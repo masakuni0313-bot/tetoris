@@ -392,7 +392,7 @@
 <div id="game-wrapper">
   <header>
     <h1>大日本帝国 軍艦行進曲テトリス</h1>
-    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-06</div>
+    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-07</div>
   </header>
 
   <div class="main-stage">
@@ -777,7 +777,14 @@ function resizeBg() {
 window.addEventListener('resize', resizeBg);
 resizeBg();
 
-const bombers = Array.from({length:5}, (_,i) => ({x:(i*.27+.08)%1,y:.16+(i%3)*.105,speed:.000018+(i%2)*.000009,scale:.55+(i%3)*.18}));
+const aircraftFormation = [
+  {x:.08,y:.15,speed:.000030,scale:.92,type:'zero'},
+  {x:.23,y:.205,speed:.000030,scale:.72,type:'zero'},
+  {x:.36,y:.12,speed:.000022,scale:.82,type:'dive'},
+  {x:.58,y:.19,speed:.000016,scale:1.12,type:'bomber'},
+  {x:.72,y:.255,speed:.000016,scale:.82,type:'bomber'},
+  {x:.91,y:.13,speed:.000026,scale:.68,type:'zero'}
+];
 const smokeClouds = Array.from({length:12}, (_,i) => ({x:(i*.173)%1,y:.12+(i%5)*.095,size:34+(i%4)*19,drift:.000008+(i%3)*.000004}));
 const distantShips = [.12,.39,.72,.91];
 let bgExplosions = [];
@@ -796,11 +803,45 @@ function drawShipSilhouette(x,y,scale,burning,t) {
   }
   bgCtx.restore();
 }
-function drawBomber(x,y,scale) {
-  bgCtx.save(); bgCtx.translate(x,y); bgCtx.scale(scale,scale); bgCtx.fillStyle='rgba(12,18,22,.94)';
-  bgCtx.beginPath(); bgCtx.moveTo(-34,0); bgCtx.lineTo(-8,-5); bgCtx.lineTo(-3,-21); bgCtx.lineTo(5,-21);
-  bgCtx.lineTo(9,-5); bgCtx.lineTo(34,0); bgCtx.lineTo(9,5); bgCtx.lineTo(5,15); bgCtx.lineTo(-3,15); bgCtx.lineTo(-8,5); bgCtx.closePath(); bgCtx.fill();
-  bgCtx.fillRect(-4,-4,8,8); bgCtx.restore();
+function drawAircraft(x,y,scale,type,phase) {
+  bgCtx.save();
+  bgCtx.translate(x,y);
+  bgCtx.scale(scale,scale);
+  bgCtx.fillStyle='rgba(7,13,19,.96)';
+  bgCtx.strokeStyle='rgba(125,145,151,.28)';
+  bgCtx.lineWidth=1.2;
+  if(type==='zero') {
+    // 単発艦上戦闘機：細い胴体、楕円翼、単発プロペラ
+    bgCtx.beginPath();
+    bgCtx.moveTo(-42,0); bgCtx.lineTo(-12,-4); bgCtx.lineTo(-5,-8);
+    bgCtx.lineTo(4,-8); bgCtx.lineTo(12,-4); bgCtx.lineTo(42,0);
+    bgCtx.lineTo(12,4); bgCtx.lineTo(4,7); bgCtx.lineTo(-5,7);
+    bgCtx.lineTo(-12,4); bgCtx.closePath(); bgCtx.fill();
+    bgCtx.beginPath(); bgCtx.ellipse(-1,0,9,25,0,0,Math.PI*2); bgCtx.fill();
+    bgCtx.beginPath(); bgCtx.moveTo(-28,0); bgCtx.lineTo(-38,-9); bgCtx.lineTo(-31,-2);
+    bgCtx.lineTo(-31,2); bgCtx.lineTo(-38,9); bgCtx.closePath(); bgCtx.fill();
+    bgCtx.beginPath(); bgCtx.ellipse(42,0,2,12,phase,0,Math.PI*2); bgCtx.fill();
+  } else if(type==='dive') {
+    // 急降下爆撃機：直線的な主翼と固定脚の小さな影
+    bgCtx.beginPath(); bgCtx.moveTo(-40,0); bgCtx.lineTo(-10,-3); bgCtx.lineTo(-4,-7);
+    bgCtx.lineTo(7,-7); bgCtx.lineTo(13,-3); bgCtx.lineTo(39,0); bgCtx.lineTo(13,4);
+    bgCtx.lineTo(7,7); bgCtx.lineTo(-4,7); bgCtx.lineTo(-10,3); bgCtx.closePath(); bgCtx.fill();
+    bgCtx.beginPath(); bgCtx.moveTo(-5,0); bgCtx.lineTo(-1,-28); bgCtx.lineTo(5,-28);
+    bgCtx.lineTo(9,0); bgCtx.closePath(); bgCtx.fill();
+    bgCtx.fillRect(2,5,2,12); bgCtx.fillRect(8,5,2,12);
+    bgCtx.beginPath(); bgCtx.ellipse(39,0,2,11,phase,0,Math.PI*2); bgCtx.fill();
+  } else {
+    // 双発爆撃機：幅広の主翼と左右エンジン、双垂直尾翼
+    bgCtx.beginPath(); bgCtx.moveTo(-49,0); bgCtx.lineTo(-14,-5); bgCtx.lineTo(-7,-8);
+    bgCtx.lineTo(8,-8); bgCtx.lineTo(18,-4); bgCtx.lineTo(49,0); bgCtx.lineTo(18,5);
+    bgCtx.lineTo(8,8); bgCtx.lineTo(-7,8); bgCtx.lineTo(-14,5); bgCtx.closePath(); bgCtx.fill();
+    bgCtx.beginPath(); bgCtx.ellipse(-2,0,11,32,0,0,Math.PI*2); bgCtx.fill();
+    bgCtx.fillRect(-26,-7,7,14); bgCtx.fillRect(16,-7,7,14);
+    bgCtx.fillRect(-37,-5,3,10); bgCtx.fillRect(31,-5,3,10);
+    bgCtx.beginPath(); bgCtx.ellipse(49,0,2,12,phase,0,Math.PI*2); bgCtx.fill();
+    bgCtx.beginPath(); bgCtx.ellipse(-49,0,2,12,-phase,0,Math.PI*2); bgCtx.fill();
+  }
+  bgCtx.restore();
 }
 function drawBackground() {
   const w=bgCanvas.width,h=bgCanvas.height,t=performance.now(),horizon=h*.69;
@@ -827,7 +868,12 @@ function drawBackground() {
     bgCtx.fillStyle=flash;bgCtx.beginPath();bgCtx.arc(e.x,e.y,r*2.8,0,Math.PI*2);bgCtx.fill();bgCtx.restore();
   });
   distantShips.forEach((p,i)=>drawShipSilhouette(w*p,horizon-8-(i%2)*14,.38+(i%3)*.12,i!==1,t));
-  bombers.forEach((b,i)=>{b.x+=b.speed;if(b.x>1.12)b.x=-.12;drawBomber(b.x*w,b.y*h+Math.sin(t*.001+i)*5,b.scale*Math.max(.65,w/1100));});
+  aircraftFormation.forEach((a,i)=>{
+    a.x+=a.speed;
+    if(a.x>1.16)a.x=-.16;
+    const bob=Math.sin(t*.0012+i*1.7)*4;
+    drawAircraft(a.x*w,a.y*h+bob,a.scale*Math.max(.58,w/1150),a.type,t*.012+i);
+  });
   const sea=bgCtx.createLinearGradient(0,horizon,0,h);
   sea.addColorStop(0,'rgba(20,39,52,.88)');sea.addColorStop(1,'rgba(3,13,22,.98)');
   bgCtx.fillStyle=sea;bgCtx.fillRect(0,horizon,w,h);
@@ -1133,9 +1179,13 @@ function drawBlock(context, x, y, colorId, size = BLOCK_SIZE, isGhost = false) {
   const px = x * size;
   const py = y * size;
   if (isGhost) {
-    context.strokeStyle = 'rgba(255, 232, 133, 0.35)';
-    context.lineWidth = 1.5;
+    context.fillStyle = 'rgba(255, 238, 150, 0.22)';
+    context.fillRect(px + 2, py + 2, size - 4, size - 4);
+    context.strokeStyle = 'rgba(255, 245, 185, 0.95)';
+    context.lineWidth = 2;
+    context.setLineDash([4, 2]);
     context.strokeRect(px + 2, py + 2, size - 4, size - 4);
+    context.setLineDash([]);
     return;
   }
 
@@ -1340,15 +1390,19 @@ function updateUI() {
 
 function getLandingPosition() {
   if (!player.matrix) return { x: player.pos.x, y: player.pos.y };
-  const landing = {
+  // 現在のX位置を基準に、盤面と衝突する直前のYを一段ずつ確認する。
+  // 描画用ゴーストとハードドロップが必ず同じ結果を使う。
+  const candidate = {
     pos: { x: player.pos.x, y: player.pos.y },
     matrix: player.matrix
   };
-  while (!collide(board, landing)) {
-    landing.pos.y++;
+  // 念のため現在位置が衝突している場合は、現在位置を返して無限ループを防ぐ。
+  if (collide(board, candidate)) return { x: candidate.pos.x, y: candidate.pos.y };
+  while (candidate.pos.y < ROWS && !collide(board, candidate)) {
+    candidate.pos.y += 1;
   }
-  landing.pos.y--;
-  return landing.pos;
+  candidate.pos.y = Math.max(0, candidate.pos.y - 1);
+  return { x: candidate.pos.x, y: candidate.pos.y };
 }
 
 function getGhostPosition() {
