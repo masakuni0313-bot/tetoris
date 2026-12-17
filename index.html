@@ -1297,7 +1297,7 @@ canvas.addEventListener('mouseleave', () => {
   hoverCol = -1;
 });
 
-// タッチ操作：タップで位置合わせ、左右スワイプで移動、上下スワイプで回転・急降下
+// タッチ操作：Touch Eventsを主系統にしてiOS Safari/Androidでの互換性を確保
 let touchStartPoint = null;
 let lastTouchAt = 0;
 
@@ -1315,22 +1315,16 @@ function movePieceToColumn(col) {
   }
 }
 
-canvas.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'touch' || isGameOver) return;
-  touchStartPoint = { x: e.clientX, y: e.clientY };
-  if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
-});
-
-canvas.addEventListener('pointerup', (e) => {
-  if (e.pointerType !== 'touch' || !touchStartPoint || isGameOver) return;
-  const dx = e.clientX - touchStartPoint.x;
-  const dy = e.clientY - touchStartPoint.y;
+function handleBoardSwipe(startX, startY, endX, endY) {
+  if (isGameOver) return;
+  const dx = endX - startX;
+  const dy = endY - startY;
   const absX = Math.abs(dx);
   const absY = Math.abs(dy);
-  const threshold = 18;
+  const threshold = 22;
 
   if (absX < threshold && absY < threshold) {
-    movePieceToColumn(getCanvasCol(e.clientX));
+    movePieceToColumn(getCanvasCol(endX));
   } else if (absX > absY) {
     const cellWidth = canvas.getBoundingClientRect().width / COLS;
     const steps = Math.max(1, Math.round(absX / cellWidth));
@@ -1340,11 +1334,42 @@ canvas.addEventListener('pointerup', (e) => {
   } else {
     playerHardDrop();
   }
-  touchStartPoint = null;
   lastTouchAt = Date.now();
-});
+}
 
-canvas.addEventListener('pointercancel', () => { touchStartPoint = null; });
+// Pointer Events対応ブラウザ用
+let pointerStartPoint = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || isGameOver) return;
+  pointerStartPoint = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerType !== 'touch' || !pointerStartPoint || isGameOver) return;
+  // Touch Events側で処理済みなら二重実行しない
+  if (Date.now() - lastTouchAt > 80) {
+    handleBoardSwipe(pointerStartPoint.x, pointerStartPoint.y, e.clientX, e.clientY);
+  }
+  pointerStartPoint = null;
+});
+canvas.addEventListener('pointercancel', () => { pointerStartPoint = null; });
+
+// iPhone/iPadを含む幅広いブラウザ向けのTouch Eventsフォールバック
+canvas.addEventListener('touchstart', (e) => {
+  if (isGameOver || !e.changedTouches.length) return;
+  const t = e.changedTouches[0];
+  touchStartPoint = { x: t.clientX, y: t.clientY };
+  e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  if (!touchStartPoint || !e.changedTouches.length || isGameOver) return;
+  const t = e.changedTouches[0];
+  handleBoardSwipe(touchStartPoint.x, touchStartPoint.y, t.clientX, t.clientY);
+  touchStartPoint = null;
+  e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('touchcancel', () => { touchStartPoint = null; });
 
 canvas.addEventListener('click', (e) => {
   if (isGameOver) return;
