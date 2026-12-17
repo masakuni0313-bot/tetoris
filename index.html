@@ -1297,21 +1297,42 @@ function getCanvasCol(clientX) {
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
   const canvasX = (clientX - rect.left) * scaleX;
-  return Math.floor(canvasX / BLOCK_SIZE);
+  return Math.max(0, Math.min(COLS - 1, Math.floor(canvasX / BLOCK_SIZE)));
+}
+
+function getOccupiedPieceBounds(matrix) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  matrix.forEach(row => row.forEach((value, x) => {
+    if (value !== 0) {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+    }
+  }));
+  return { minX, maxX };
 }
 
 canvas.addEventListener('mousemove', (e) => {
-  if (isGameOver) return;
+  if (isGameOver || !player.matrix) return;
   const col = getCanvasCol(e.clientX);
   hoverCol = col;
 
-  const pieceWidth = player.matrix[0].length;
-  const targetX = Math.max(0, Math.min(COLS - pieceWidth, col - Math.floor(pieceWidth / 2)));
-  if (targetX !== player.pos.x) {
-    const oldX = player.pos.x;
-    player.pos.x = targetX;
+  // 回転用配列の空白ではなく、実際に埋まっているブロックの範囲を基準にする
+  const { minX, maxX } = getOccupiedPieceBounds(player.matrix);
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
+
+  const pieceCenter = Math.floor((minX + maxX) / 2);
+  const minOriginX = -minX;
+  const maxOriginX = COLS - 1 - maxX;
+  const targetX = Math.max(minOriginX, Math.min(maxOriginX, col - pieceCenter));
+
+  // 目標位置まで一列ずつ移動し、障害物に当たる直前の位置で止める
+  const direction = Math.sign(targetX - player.pos.x);
+  while (direction !== 0 && player.pos.x !== targetX) {
+    player.pos.x += direction;
     if (collide(board, player)) {
-      player.pos.x = oldX;
+      player.pos.x -= direction;
+      break;
     }
   }
 });
