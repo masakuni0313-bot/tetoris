@@ -392,7 +392,7 @@
 <div id="game-wrapper">
   <header>
     <h1>大日本帝国 軍艦行進曲テトリス</h1>
-    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-08</div>
+    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-09</div>
   </header>
 
   <div class="main-stage">
@@ -536,12 +536,6 @@ class WarshipAudio {
     if (!this.bgmEnabled) return;
     this.isPlaying = true;
     this.applyBattleMix();
-    if (this.battleLevel === 0 && !this.isDanger) {
-      const playback = this.track.play();
-      if (playback && typeof playback.catch === 'function') {
-        playback.catch(() => { this.isPlaying = false; });
-      }
-    }
   }
 
   stopBGM() {
@@ -572,6 +566,7 @@ class WarshipAudio {
   setBattleLevel(totalLines) {
     // 撃破ラインに応じて戦況を段階的に激化させる
     this.battleLevel = totalLines >= 30 ? 3 : totalLines >= 20 ? 2 : totalLines >= 10 ? 1 : 0;
+    if (totalLines === 0) this.tensionStep = 0;
     this.applyBattleMix();
   }
 
