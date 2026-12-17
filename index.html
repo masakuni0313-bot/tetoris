@@ -727,7 +727,7 @@ class WarshipAudio {
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(140, now);
     osc.frequency.exponentialRampToValueAtTime(28, now + duration);
-    oscGain.gain.setValueAtTime(0.35, now);
+    oscGain.gain.setValueAtTime(0.18, now);
     oscGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(oscGain);
     oscGain.connect(this.ctx.destination);
@@ -749,7 +749,7 @@ class WarshipAudio {
     filter.frequency.exponentialRampToValueAtTime(120, now + duration);
 
     const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(0.45, now);
+    nGain.gain.setValueAtTime(0.22, now);
     nGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     noise.connect(filter);
@@ -1538,6 +1538,7 @@ document.getElementById('bgm-toggle').addEventListener('click', (e) => {
   audio.bgmEnabled = !audio.bgmEnabled;
   e.target.textContent = audio.bgmEnabled ? '🔊 軍艦マーチ：入' : '🔇 軍艦マーチ：切';
   if (audio.bgmEnabled && !isGameOver) audio.startBGM();
+  else if (!audio.bgmEnabled) { audio.track.pause(); audio.isPlaying = false; }
 });
 
 document.getElementById('start-btn').addEventListener('click', () => {
