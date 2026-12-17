@@ -392,7 +392,7 @@
 <div id="game-wrapper">
   <header>
     <h1>大日本帝国 軍艦行進曲テトリス</h1>
-    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-05</div>
+    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-06</div>
   </header>
 
   <div class="main-stage">
@@ -404,8 +404,8 @@
       <div id="overlay-screen">
         <h2 id="overlay-title">出撃準備完了</h2>
         <p id="overlay-desc">
-          盤面クリックでその列へ移動＆急降下！<br>
-          右クリック・ホイールで回転。<br>
+          軍艦マーチの吹奏楽フル演奏とともに出撃！<br>
+          盤面クリックで位置合わせ＆急降下。<br>
           ライン消去で陸海空の兵器が突撃！
         </p>
         <button class="start-btn" id="start-btn">出撃開始</button>
@@ -477,6 +477,11 @@ class WarshipAudio {
     this.isDanger = false;
     this.timerId = null;
     this.step = 0;
+    // 海上自衛隊東京音楽隊の公式公開音源（吹奏版・フル演奏）
+    this.track = new Audio('https://www.mod.go.jp/msdf/tokyoband/img/gunkan02.mp3');
+    this.track.preload = 'auto';
+    this.track.loop = true;
+    this.track.volume = 0.48;
 
     // 軍艦行進曲（瀬戸口藤吉 作曲）主旋律（ヘ長調 / F Major）
     // 公式楽譜の歌唱箇所に合わせ、「守るも攻むるも」から演奏を開始する構成。
@@ -523,14 +528,18 @@ class WarshipAudio {
 
   startBGM() {
     this.init();
-    if (this.isPlaying) return;
+    if (!this.bgmEnabled) return;
     this.isPlaying = true;
-    this.step = 0;
-    this.scheduleNext();
+    const playback = this.track.play();
+    if (playback && typeof playback.catch === 'function') {
+      playback.catch(() => { this.isPlaying = false; });
+    }
   }
 
   stopBGM() {
     this.isPlaying = false;
+    this.track.pause();
+    this.track.currentTime = 0;
     if (this.timerId) {
       clearTimeout(this.timerId);
       this.timerId = null;
@@ -768,69 +777,77 @@ function resizeBg() {
 window.addEventListener('resize', resizeBg);
 resizeBg();
 
-function drawBackground() {
-  const w = bgCanvas.width;
-  const h = bgCanvas.height;
-  const cx = w / 2;
-  const cy = h * 0.45;
-  const maxRadius = Math.hypot(w, h);
+const bombers = Array.from({length:5}, (_,i) => ({x:(i*.27+.08)%1,y:.16+(i%3)*.105,speed:.000018+(i%2)*.000009,scale:.55+(i%3)*.18}));
+const smokeClouds = Array.from({length:12}, (_,i) => ({x:(i*.173)%1,y:.12+(i%5)*.095,size:34+(i%4)*19,drift:.000008+(i%3)*.000004}));
+const distantShips = [.12,.39,.72,.91];
+let bgExplosions = [];
+let lastBgBlast = 0;
 
-  const grad = bgCtx.createRadialGradient(cx, cy, 10, cx, cy, maxRadius * 0.8);
-  if (isDangerMode) {
-    const pulse = (Math.sin(Date.now() * 0.012) + 1) * 0.5;
-    grad.addColorStop(0, `rgba(${180 + pulse * 75}, 10, 10, 1)`);
-    grad.addColorStop(0.5, '#3b0000');
-    grad.addColorStop(1, '#0a0000');
-  } else {
-    grad.addColorStop(0, '#ffe885');
-    grad.addColorStop(0.25, '#c1121f');
-    grad.addColorStop(0.7, '#590d14');
-    grad.addColorStop(1, '#140406');
-  }
-  bgCtx.fillStyle = grad;
-  bgCtx.fillRect(0, 0, w, h);
-
-  bgCtx.save();
-  bgCtx.translate(cx, cy);
-  bgCtx.rotate(bgAngle);
-  const rays = 16;
-  const step = (Math.PI * 2) / rays;
-  for (let i = 0; i < rays; i++) {
-    bgCtx.beginPath();
-    bgCtx.moveTo(0, 0);
-    bgCtx.arc(0, 0, maxRadius, i * step, i * step + step * 0.48);
-    bgCtx.closePath();
-    bgCtx.fillStyle = isDangerMode
-      ? 'rgba(255, 30, 30, 0.16)'
-      : 'rgba(255, 225, 120, 0.14)';
-    bgCtx.fill();
+function drawShipSilhouette(x,y,scale,burning,t) {
+  bgCtx.save(); bgCtx.translate(x,y); bgCtx.scale(scale,scale);
+  bgCtx.fillStyle='#101820'; bgCtx.beginPath();
+  bgCtx.moveTo(-78,0); bgCtx.lineTo(72,0); bgCtx.lineTo(53,13); bgCtx.lineTo(-58,13); bgCtx.closePath(); bgCtx.fill();
+  bgCtx.fillRect(-28,-13,55,13); bgCtx.fillRect(-10,-26,20,13); bgCtx.fillRect(2,-38,4,13);
+  bgCtx.fillStyle='#202a30'; bgCtx.fillRect(-37,-17,12,4); bgCtx.fillRect(23,-17,12,4);
+  if(burning) {
+    bgCtx.globalAlpha=.55+Math.sin(t*.012+x)*.2; bgCtx.fillStyle='#ff5a12';
+    bgCtx.beginPath(); bgCtx.ellipse(-3,-27,13,20+Math.sin(t*.02)*5,0,0,Math.PI*2); bgCtx.fill();
+    bgCtx.fillStyle='#ffd36a'; bgCtx.beginPath(); bgCtx.ellipse(-2,-25,5,11,0,0,Math.PI*2); bgCtx.fill();
   }
   bgCtx.restore();
-
-  for (let layer = 0; layer < 3; layer++) {
-    bgCtx.beginPath();
-    const baseY = h * (0.78 + layer * 0.07);
-    bgCtx.moveTo(0, h);
-    for (let x = 0; x <= w + 40; x += 30) {
-      const y = baseY + Math.sin((x * 0.012) + waveOffset * (1 + layer * 0.35) + layer) * (18 - layer * 3);
-      bgCtx.lineTo(x, y);
-    }
-    bgCtx.lineTo(w, h);
-    bgCtx.closePath();
-    if (isDangerMode) {
-      bgCtx.fillStyle = `rgba(${60 - layer * 15}, 0, 0, ${0.55 + layer * 0.15})`;
-    } else {
-      bgCtx.fillStyle = `rgba(15, 25, 45, ${0.45 + layer * 0.18})`;
-    }
-    bgCtx.fill();
+}
+function drawBomber(x,y,scale) {
+  bgCtx.save(); bgCtx.translate(x,y); bgCtx.scale(scale,scale); bgCtx.fillStyle='rgba(12,18,22,.94)';
+  bgCtx.beginPath(); bgCtx.moveTo(-34,0); bgCtx.lineTo(-8,-5); bgCtx.lineTo(-3,-21); bgCtx.lineTo(5,-21);
+  bgCtx.lineTo(9,-5); bgCtx.lineTo(34,0); bgCtx.lineTo(9,5); bgCtx.lineTo(5,15); bgCtx.lineTo(-3,15); bgCtx.lineTo(-8,5); bgCtx.closePath(); bgCtx.fill();
+  bgCtx.fillRect(-4,-4,8,8); bgCtx.restore();
+}
+function drawBackground() {
+  const w=bgCanvas.width,h=bgCanvas.height,t=performance.now(),horizon=h*.69;
+  const sky=bgCtx.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,'#101923'); sky.addColorStop(.42,'#35404a'); sky.addColorStop(.67,'#7a3d2b'); sky.addColorStop(1,'#071724');
+  bgCtx.fillStyle=sky; bgCtx.fillRect(0,0,w,h);
+  const glow=bgCtx.createRadialGradient(w*.72,horizon-h*.1,2,w*.72,horizon-h*.1,w*.48);
+  glow.addColorStop(0,'rgba(255,105,35,.30)'); glow.addColorStop(1,'rgba(255,70,20,0)');
+  bgCtx.fillStyle=glow; bgCtx.fillRect(0,0,w,h);
+  smokeClouds.forEach((c,i)=>{
+    c.x+=c.drift; if(c.x>1.18)c.x=-.18;
+    const x=c.x*w,y=c.y*h+Math.sin(t*.00025+i)*10,r=c.size*(w/900+.55);
+    const smoke=bgCtx.createRadialGradient(x,y,2,x,y,r);
+    smoke.addColorStop(0,'rgba(12,17,22,.42)'); smoke.addColorStop(.65,'rgba(18,22,27,.24)'); smoke.addColorStop(1,'rgba(18,22,27,0)');
+    bgCtx.fillStyle=smoke; bgCtx.beginPath(); bgCtx.arc(x,y,r,0,Math.PI*2); bgCtx.fill();
+  });
+  if(t-lastBgBlast>2100){lastBgBlast=t;bgExplosions.push({x:w*(.12+Math.random()*.76),y:h*(.43+Math.random()*.18),born:t});}
+  bgExplosions=bgExplosions.filter(e=>t-e.born<950);
+  bgExplosions.forEach(e=>{
+    const age=t-e.born,r=8+age*.055;
+    bgCtx.save(); bgCtx.globalAlpha=Math.max(0,.52-age/1900);
+    const flash=bgCtx.createRadialGradient(e.x,e.y,1,e.x,e.y,r*2.8);
+    flash.addColorStop(0,'#fff5bd');flash.addColorStop(.22,'#ff9b32');flash.addColorStop(1,'rgba(190,35,10,0)');
+    bgCtx.fillStyle=flash;bgCtx.beginPath();bgCtx.arc(e.x,e.y,r*2.8,0,Math.PI*2);bgCtx.fill();bgCtx.restore();
+  });
+  distantShips.forEach((p,i)=>drawShipSilhouette(w*p,horizon-8-(i%2)*14,.38+(i%3)*.12,i!==1,t));
+  bombers.forEach((b,i)=>{b.x+=b.speed;if(b.x>1.12)b.x=-.12;drawBomber(b.x*w,b.y*h+Math.sin(t*.001+i)*5,b.scale*Math.max(.65,w/1100));});
+  const sea=bgCtx.createLinearGradient(0,horizon,0,h);
+  sea.addColorStop(0,'rgba(20,39,52,.88)');sea.addColorStop(1,'rgba(3,13,22,.98)');
+  bgCtx.fillStyle=sea;bgCtx.fillRect(0,horizon,w,h);
+  for(let layer=0;layer<4;layer++){
+    bgCtx.beginPath();const baseY=horizon+h*(.035+layer*.07);bgCtx.moveTo(0,h);
+    for(let x=0;x<=w+30;x+=24){const y=baseY+Math.sin(x*.018+waveOffset*(1+layer*.2)+layer)*(5+layer*2);bgCtx.lineTo(x,y);}
+    bgCtx.lineTo(w,h);bgCtx.closePath();bgCtx.fillStyle='rgba(5,16,26,'+(.24+layer*.12)+')';bgCtx.fill();
   }
-
-  bgAngle += isDangerMode ? 0.012 : 0.004;
-  waveOffset += isDangerMode ? 0.09 : 0.045;
-  requestAnimationFrame(drawBackground);
+  const splashX=w*(.18+(Math.sin(t*.00031)+1)*.31),phase=(t%3200)/3200;
+  if(phase<.22){
+    const strength=Math.sin((phase/.22)*Math.PI);bgCtx.save();bgCtx.globalAlpha=strength*.5;bgCtx.strokeStyle='#b8d5df';bgCtx.lineWidth=3;bgCtx.beginPath();
+    bgCtx.moveTo(splashX,horizon+38);bgCtx.quadraticCurveTo(splashX-14,horizon+12,splashX-5,horizon-14-strength*38);
+    bgCtx.moveTo(splashX,horizon+38);bgCtx.quadraticCurveTo(splashX+17,horizon+8,splashX+8,horizon-10-strength*42);bgCtx.stroke();bgCtx.restore();
+  }
+  const haze=bgCtx.createLinearGradient(0,h*.25,0,h*.85);
+  haze.addColorStop(0,'rgba(15,20,25,.05)');haze.addColorStop(.55,'rgba(20,24,28,.14)');haze.addColorStop(1,'rgba(3,10,18,.20)');
+  bgCtx.fillStyle=haze;bgCtx.fillRect(0,0,w,h);
+  waveOffset+=.035;requestAnimationFrame(drawBackground);
 }
 drawBackground();
-
 // ==========================================
 // 3. ド派手エフェクトエンジン（陸海空・総攻撃）
 const fxCanvas = document.getElementById('fx-canvas');
