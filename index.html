@@ -392,7 +392,7 @@
 <div id="game-wrapper">
   <header>
     <h1>大日本帝国 軍艦行進曲テトリス</h1>
-    <div class="version-info">VER. 2026.12.18　|　BUILD 843542c</div>
+    <div class="version-info">VER. 2026.12.18　|　BUILD 2026.12.18-02</div>
   </header>
 
   <div class="main-stage">
@@ -1322,12 +1322,9 @@ function getOccupiedPieceBounds(matrix) {
   return { minX, maxX };
 }
 
-canvas.addEventListener('mousemove', (e) => {
+function movePieceToColumn(col) {
   if (isGameOver || !player.matrix) return;
-  const col = getCanvasCol(e.clientX);
-  hoverCol = col;
-
-  // 回転用配列の空白ではなく、実際に埋まっているブロックの範囲を基準にする
+  // マウス追従・クリック落下・タップ位置合わせで共通の位置計算を使う
   const { minX, maxX } = getOccupiedPieceBounds(player.matrix);
   if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return;
 
@@ -1345,6 +1342,13 @@ canvas.addEventListener('mousemove', (e) => {
       break;
     }
   }
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  if (isGameOver || !player.matrix) return;
+  const col = getCanvasCol(e.clientX);
+  hoverCol = col;
+  movePieceToColumn(col);
 });
 
 canvas.addEventListener('mouseleave', () => {
@@ -1354,20 +1358,6 @@ canvas.addEventListener('mouseleave', () => {
 // タッチ操作：タップで位置合わせ、左右スワイプで移動、上下スワイプで回転・急降下
 let touchStartPoint = null;
 let lastTouchAt = 0;
-
-function movePieceToColumn(col) {
-  if (isGameOver || !player.matrix) return;
-  const pieceWidth = player.matrix[0].length;
-  const targetX = Math.max(0, Math.min(COLS - pieceWidth, col - Math.floor(pieceWidth / 2)));
-  const step = targetX > player.pos.x ? 1 : -1;
-  while (player.pos.x !== targetX) {
-    player.pos.x += step;
-    if (collide(board, player)) {
-      player.pos.x -= step;
-      break;
-    }
-  }
-}
 
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'touch' || isGameOver) return;
